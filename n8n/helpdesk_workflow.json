@@ -1,0 +1,240 @@
+{
+  "id": "campusHelpdesk01",
+  "name": "Campus Helpdesk - Enquiries and Approved Delivery",
+  "active": false,
+  "nodes": [
+    {
+      "id": "c56041c7-fdae-502f-93e3-8209469ed14b",
+      "name": "Enquiry webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "helpdesk-enquiry",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "campus-helpdesk-enquiry"
+    },
+    {
+      "id": "364fa78b-962b-5c6f-8151-bf5fb0e59431",
+      "name": "Run LangGraph and log ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        250,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/enquiry",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 360000
+        }
+      }
+    },
+    {
+      "id": "7af847dc-a94b-5b5f-9c4c-c8ea1b37194c",
+      "name": "Approved ticket webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "helpdesk-approved",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "campus-helpdesk-approved"
+    },
+    {
+      "id": "b6ec8e21-4e81-5552-ab28-be250e4514ab",
+      "name": "Load approved ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        250,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/delivery/prepare",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 360000
+        }
+      }
+    },
+    {
+      "id": "c34ed80b-2aa6-5224-b893-e124cc0fc2bc",
+      "name": "Already delivered?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "already-delivered",
+              "leftValue": "={{ $json.already_received }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2f1e937-a6c7-5c40-aa01-ce3072e9e2c0",
+      "name": "Send SMTP email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        750,
+        400
+      ],
+      "parameters": {
+        "fromEmail": "={{ $json.from }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.answer }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "campusGreenMail01",
+          "name": "Campus GreenMail SMTP"
+        }
+      }
+    },
+    {
+      "id": "7323b9a2-22af-5333-bd83-d44853a81223",
+      "name": "Verify IMAP and update CSV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/delivery/verify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ticket_id: $('Load approved ticket').first().json.ticket_id}) }}",
+        "options": {
+          "timeout": 360000
+        }
+      }
+    },
+    {
+      "id": "f5a9ef9d-8c9f-5f69-97c5-04159cc31f60",
+      "name": "Previously delivered",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        750,
+        200
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Enquiry webhook": {
+      "main": [
+        [
+          {
+            "node": "Run LangGraph and log ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved ticket webhook": {
+      "main": [
+        [
+          {
+            "node": "Load approved ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load approved ticket": {
+      "main": [
+        [
+          {
+            "node": "Already delivered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already delivered?": {
+      "main": [
+        [
+          {
+            "node": "Previously delivered",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send SMTP email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send SMTP email": {
+      "main": [
+        [
+          {
+            "node": "Verify IMAP and update CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,45 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: campus-helpdesk-n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - N8N_SECURE_COOKIE=false
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - NODES_EXCLUDE=[]
+      - FASTAPI_URL=http://host.docker.internal:8000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+      - ./n8n:/workflows:ro
+      - ./data:/data
+    restart: unless-stopped
+
+  # Real SMTP + IMAP test inbox (for local verification without external Gmail credentials).
+  # Replace SMTP/IMAP env vars with Gmail/real provider in .env for external delivery.
+  greenmail:
+    image: greenmail/standalone:2.1.2
+    container_name: campus-helpdesk-greenmail
+    environment:
+      - GREENMAIL_OPTS=-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=helpdesk@campus.local:helpdesk123,student@campus.local:student123 -Dgreenmail.auth.disabled=false
+    ports:
+      - "3025:3025"   # SMTP
+      - "3143:3143"   # IMAP
+      - "8085:8080"   # GreenMail HTTP inspection API
+    restart: unless-stopped
+
+  # Optional Mailpit (profile: mailpit) - web UI only, does not replace real SMTP/IMAP verification
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: campus-helpdesk-mailpit
+    profiles: ["mailpit"]
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    restart: unless-stopped

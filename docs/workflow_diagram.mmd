@@ -1,0 +1,22 @@
+flowchart TD
+    S["Student enquiry: Streamlit / API / n8n"] --> C["FastAPI → LangGraph: Enquiry Agent"]
+    C --> R["Local embeddings / ChromaDB retrieval"]
+    R --> E{"Evidence sufficient?"}
+    E -- No --> M["Missing evidence: refer to staff"]
+    E -- Yes --> A["A2A HTTP message/send → standalone specialist"]
+    A --> P["Specialist RAG + CrewAI cited draft"]
+    P --> D["Compare dated circulars and thresholds"]
+    D --> V["CrewAI Response Reviewer"]
+    V --> G{"Supported, cited, no conflict/exception?"}
+    G -- Yes --> F["Auto-approved answer"]
+    G -- No --> M
+    M --> H["Staff queue: LangGraph interrupt + SQLite checkpoint"]
+    H --> T{"Staff decision"}
+    T -- Approve/edit --> F
+    T -- Reject --> K["Rejected; record reason; no email"]
+    F --> L["SQLite + CSV ticket log"]
+    K --> L2["SQLite + CSV ticket log"]
+    F --> N["n8n approval webhook → load approved ticket"]
+    N --> SMTP["n8n SMTP email send"]
+    SMTP --> IMAP["FastAPI → actual IMAP subject check"]
+    IMAP --> B["Record received or sent_unverified in SQLite/CSV"]
